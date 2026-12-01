@@ -76,11 +76,12 @@ Item = Union[bytes, Callable[[float], None]]
 SCENARIOS = {
     "smart_bulb": "A legacy smart bulb joins the network",
     "bandwidth_hog": "Phone suddenly downloads far more than its baseline",
+    "data_leak": "Phone quietly UPLOADS a large amount to an unknown server",
     "port_scan": "Second laptop scans this laptop's ports",
     "arp_spoof": "Second laptop claims the gateway's IP address",
     "idle_phone": "Phone put face-down: only background beacons remain",
     "resume_browsing": "Phone back in use",
-    "guided": "Scripted full run: bulb -> hog -> scan -> spoof",
+    "guided": "Scripted full run (~40 s): bulb -> normal spike -> data leak -> scan -> spoof",
 }
 
 
@@ -331,6 +332,23 @@ class Simulator:
         self._active["bandwidth_hog"] = now + seconds
         return {"device": PHONE.ip, "seconds": seconds}
 
+    def _leak_frames(self, seconds: float = 5.0, pps: int = 300) -> List[Tuple[float, bytes]]:
+        """Mostly-upload burst to an address NetLens cannot name: the shape of data leaving the device."""
+        ip = "100.64.12.77"  # shared-address space: not a real internet host, treated as external, not in the organisation table
+        sport, seq, ack = self._eph(PHONE), self.rng.getrandbits(31), self.rng.getrandbits(31)
+        frames: List[Tuple[float, bytes]] = []
+        for i in range(int(seconds * pps)):
+            t = i / pps
+            frames.append((t, F.tcp_frame(PHONE.mac, GATEWAY.mac, PHONE.ip, ip, sport, 443, seq + i * 1400, ack, F.TCP_ACK, self.rng.randbytes(1400), ttl=64)))
+            if i % 6 == 0:
+                frames.append((t + 0.0005, F.tcp_frame(GATEWAY.mac, PHONE.mac, ip, PHONE.ip, 443, sport, ack, seq + i * 1400, F.TCP_ACK, ttl=57)))
+        return frames
+
+    def _scn_data_leak(self, now: float, seconds: float = 5.0) -> dict:
+        self._push_all(now, self._leak_frames(seconds))
+        self._active["data_leak"] = now + seconds
+        return {"device": PHONE.ip, "seconds": seconds}
+
     def _scn_port_scan(self, now: float, seconds: float = 8.0, pps: int = 45) -> dict:
         ports = self.rng.sample(range(1, 1025), int(seconds * pps) - 4) + [22, 80, 135, 443]
         self.rng.shuffle(ports)
@@ -361,10 +379,11 @@ class Simulator:
 
     def _scn_guided(self, now: float) -> dict:
         steps = [
-            (0, "smart_bulb", "A legacy IoT bulb joins - watch Crypto"),
-            (9, "bandwidth_hog", "Phone download spikes past its baseline"),
-            (27, "port_scan", "Laptop scans this machine's ports"),
-            (44, "arp_spoof", "Laptop impersonates the gateway"),
+            (0, "smart_bulb", "Old smart bulb joins: weak encryption + plain HTTP"),
+            (6, "bandwidth_hog", "Phone video spike: heavy use, probably normal"),
+            (19, "data_leak", "Phone uploads to an unknown server: worth checking"),
+            (27, "port_scan", "Laptop scans this machine's ports: act now"),
+            (35, "arp_spoof", "Laptop impersonates the gateway: act now"),
         ]
         self._guided_steps = []
         for offset, scenario, text in steps:

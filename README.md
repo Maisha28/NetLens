@@ -29,6 +29,8 @@ The browser opens the **landing page** (`/`): a scroll-driven tour that animates
 | **Simulation** | Clearly-labelled synthetic traffic (no hardware needed) that can stage a port scan, ARP spoof and bandwidth spike on demand. It sends raw bytes through the *real* decoder, rules and ledger. |
 | **Replay** | Replays a saved `.pcap`/`.pcapng` - the safety net if the demo room's network fails. |
 
+**Scripted demo (~40 s, for presenting):** in Simulation, Demo guide > *Run the scripted demo* shows every alert type in order - an old smart bulb (weak TLS + plain HTTP), a video spike (*probably normal*), a quiet upload to an unknown server (*worth checking*), a port scan and an ARP spoof (*act now*) - ending with three devices graded A, D and F.
+
 Shortcuts: `python app.py --live [--iface "Local Area Connection* 3"]`, `--sim`, `--pcap file.pcap`, `--list-interfaces`.
 Terminal-only mode (same engine): `python main.py --iface "<adapter>"`.
 
@@ -88,7 +90,28 @@ A detector is only useful if it catches real problems without crying wolf, so th
 
 ## Security score
 
-Each device starts at 100 and loses points only for problems NetLens actually observed (outdated TLS -40, broken ciphers -15, weak cipher negotiated -15, unencrypted data -20, port scan -25, ARP impersonation -35, heavy data use -10 per alert, capped). Grades: A >= 90, B >= 75, C >= 60, D >= 40, F below. There is no hidden weighting: the report prints the table of deductions, each finding comes with what to do, and the limits are stated (it grades only what a passive observer can see; it is not a vulnerability scan).
+Each device starts at 100 and loses points only for problems NetLens actually observed - and only in proportion to the evidence:
+
+| Observed | Cost |
+|---|---|
+| TLS 1.1 or older offered | -40 |
+| Actually negotiated a broken cipher / old TLS | -15 |
+| Lists an outdated cipher among its options (e.g. 3DES on many phones) - *offered, never used* | -5 |
+| Sustained plain HTTP, or any FTP / Telnet / other cleartext | -20 (+5 each extra protocol, cap 10) |
+| A brief plain-HTTP request to an unrecognised destination (< 20 packets) | -10 |
+| Routine plain-HTTP checks (captive portal, OCSP / certificate lookups) | 0 |
+| Port scan | -25 |
+| ARP impersonation | -35 (victim -10) |
+| Heavy data use **with a red flag** (mostly upload, unrecognised destination, or sustained), per alert, cap 20 | -10 |
+| Ordinary heavy use (a game, a video, an update) | 0 - noted as "not counted" |
+
+Grades: A >= 90, B >= 75, C >= 60, D >= 40, F below. There is no hidden weighting: the report prints the table of deductions, each finding comes with what to do, and the limits are stated (it grades only what a passive observer can see; it is not a vulnerability scan). The score and the alert explainer agree: an alert judged "probably normal" does not cost points.
+
+## Explaining alerts, and Student mode
+
+Every alert carries a plain-language **incident explanation** (`detection/explain_alert.py`, rule-based - no ML): a verdict (*probably normal* / *worth checking* / *act now*), what happened with the real numbers and destinations, red flags, what to do for each situation, and how the decision was made. A big provider (Google, Apple, Cloudflare) is never enough on its own to say "probably normal": only a specific recognised app carrying most of the traffic is.
+
+The header's **Student** switch adds teaching on top of the normal screens: step-by-step reasoning and the arithmetic open by default, a concept box per alert (baseline / port / ARP), every "what to do" branch shown, a "try it yourself" link into Simulation, and **Ask NetLens** - an offline helper that answers questions about your alerts, devices and security score and explains terms. It is not a language model: no AI service, no network call, no cost, and it says "I don't know" instead of guessing.
 
 ## Architecture
 
@@ -125,7 +148,7 @@ Data path: `capture -> decode -> flow tracker -> SQLite -> baseline -> detection
 
 ## Tests
 ```
-python -m pytest        # ~100 tests, ~15 s
+python -m pytest        # ~145 tests, ~30 s
 ```
 Covers the decoder, flow tracker, storage, baseline, all three rules, TLS parsing, the ledger (including forged-hash and truncation attacks), the end-to-end engine in deterministic packet time, pcap record/replay, and the web API.
 

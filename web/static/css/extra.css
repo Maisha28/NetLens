@@ -78,3 +78,66 @@
   table.t th, table.t td { padding: 4px 8px; }
   .progress { height: 7px; }
 }
+
+/* ---- incident explanation (alerts) + student mode ---- */
+.explain { border: 1px solid var(--border); border-left: 4px solid var(--warn); border-radius: 12px; padding: 14px 16px; background: var(--surface-2); display: grid; gap: 8px; }
+.explain.normal { border-left-color: var(--ok); }
+.explain.act { border-left-color: var(--critical); }
+.explain .verdict { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 16.5px; }
+.explain h4 { margin: 6px 0 0; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); }
+.explain p { margin: 0; line-height: 1.55; }
+.explain ul, .explain ol { margin: 0; padding-left: 20px; display: grid; gap: 6px; line-height: 1.5; }
+.ex-flags li { color: var(--danger); }
+.ex-likely { margin-top: 8px; line-height: 1.5; }
+.ex-note { font-size: 13px; }
+.concept { margin-top: 12px; padding: 12px 14px; border-radius: 10px; background: var(--accent-soft); border: 1px solid var(--border); }
+.concept p { margin-top: 4px; }
+.concept b { color: var(--accent); }
+.explain .btn { margin-top: 10px; }
+
+/* keep the header on one row now that it carries the Student switch */
+.topbar { gap: 10px; padding-left: 24px; padding-right: 24px; }
+.topbar .switch { gap: 7px; font-size: 14px; }
+.topbar .btn.small { padding-left: 11px; padding-right: 11px; }
+
+/* ---- Ask NetLens (student mode only) ---- */
+.ask-fab, .ask-panel { display: none; }
+body.student .ask-fab { display: inline-flex; }
+body.student .ask-panel:not(.hidden) { display: flex; }
+.ask-fab { position: fixed; right: 22px; bottom: 22px; z-index: 40; align-items: center; gap: 8px; padding: 12px 18px; border: 0; border-radius: 99px; background: var(--accent); color: #fff; font: inherit; font-size: 15px; cursor: pointer; box-shadow: 0 8px 28px -8px rgba(36, 86, 216, .6); }
+.ask-fab .ic { width: 20px; height: 20px; }
+.ask-panel { position: fixed; right: 22px; bottom: 80px; z-index: 41; width: min(420px, calc(100vw - 32px)); height: min(600px, calc(100vh - 110px)); flex-direction: column; background: var(--surface); border: 1px solid var(--border-2); border-radius: 16px; box-shadow: 0 24px 64px -16px rgba(10, 18, 40, .45); overflow: hidden; }
+.ask-panel header { display: flex; gap: 10px; align-items: flex-start; padding: 14px 16px; border-bottom: 1px solid var(--border); background: var(--surface-2); }
+.ask-panel header div { flex: 1; display: grid; gap: 3px; }
+.ask-panel header small { color: var(--muted); font-size: 12.5px; line-height: 1.4; }
+.ask-x { border: 0; background: none; color: var(--muted); font-size: 24px; line-height: 1; cursor: pointer; }
+.ask-log { flex: 1; overflow-y: auto; padding: 14px; display: grid; gap: 10px; align-content: start; }
+.ask-msg { max-width: 92%; padding: 10px 13px; border-radius: 12px; font-size: 14.5px; line-height: 1.5; }
+.ask-msg p { margin: 0 0 6px; } .ask-msg p:last-child { margin: 0; }
+.ask-msg h4 { margin: 0 0 6px; font-size: 15px; }
+.ask-msg ul { margin: 0 0 6px; padding-left: 18px; display: grid; gap: 4px; }
+.ask-msg.assistant { background: var(--surface-2); border: 1px solid var(--border); justify-self: start; }
+.ask-msg.user { background: var(--accent); color: #fff; justify-self: end; }
+.ask-link { color: var(--accent); font-weight: 600; font-size: 14px; }
+.ask-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 14px 10px; }
+.ask-chip { border: 1px solid var(--border-2); background: var(--surface); color: var(--text); border-radius: 99px; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+.ask-chip:hover { border-color: var(--accent); color: var(--accent); }
+.ask-form { display: flex; gap: 8px; padding: 12px 14px; border-top: 1px solid var(--border); }
+.ask-form input { flex: 1; min-width: 0; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--border-2); background: var(--surface); color: var(--text); font: inherit; font-size: 14.5px; }
+.ex-actions-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.ex-actions-row .btn { margin-top: 0; }
+@media print { .ask-fab, .ask-panel { display: none !important; } }
+
+/* ---- Encryption page explainer ---- */
+.student-only { display: none; }
+body.student .student-only { display: block; }
+.tlsflow { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 16px 0; }
+.tf { position: relative; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-2); display: grid; gap: 4px; align-content: start; }
+.tf .n { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 700; background: var(--accent-soft); color: var(--accent); }
+.tf small { color: var(--muted); font-size: 13.5px; line-height: 1.4; }
+.tf em { font-style: normal; font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+.tf.read { border-color: var(--ok); } .tf.read em { color: var(--ok); }
+.tf.hid { border-style: dashed; } .tf.hid em { color: var(--faint); }
+.grades-legend { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 8px 18px; font-size: 14.5px; color: var(--muted); }
+.grades-legend .grade { margin-right: 6px; }
+@media (max-width: 900px) { .tlsflow { grid-template-columns: 1fr 1fr; } }

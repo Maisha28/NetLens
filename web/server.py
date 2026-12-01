@@ -17,6 +17,7 @@ demo day" rule applies to the front end too).
     GET  /api/system             Administrator / Npcap / hotspot-adapter checks + saved recordings
     POST /api/source  (modes)    live | sim | pcap | stop  - switching always starts from a clean slate
     GET  /api/report             downloadable JSON evidence bundle
+    POST /api/ask                {"question": "...", "alert_id": N?} offline helper answer (no AI service, no network)
     GET  /api/security           per-device security grades (A-F) with every deduction explained
     GET  /api/tuning/info        recordings that can be studied + the detector's tunable settings
     POST /api/tuning/benchmark   (re)generate the labelled benchmark recording
@@ -36,6 +37,7 @@ from pathlib import Path
 from typing import Callable, Optional, Tuple
 from urllib.parse import parse_qs, urlparse
 
+from assistant.answer import answer
 from capture.pcap_io import PcapRecorder, list_captures, replay_pcap, resolve_capture
 from engine.engine import Engine
 from sim.scenario import SCENARIOS, Simulator
@@ -258,6 +260,11 @@ def make_handler(app: App):
                     return self._json(app.lab.generate_benchmark())
                 if path == "/api/tuning/run":
                     return self._json(app.lab.start(body.get("kind", ""), body.get("capture", ""), body.get("param")))
+                if path == "/api/ask":
+                    question = str(body.get("question", ""))[:500]
+                    alert_id = body.get("alert_id")
+                    return self._json(answer(question, app.engine.snapshot(), app.engine.security_report(),
+                                             int(alert_id) if alert_id is not None else None))
                 if path == "/api/control":
                     return self._json(app.control(body.get("action", "")))
                 if path == "/api/source":

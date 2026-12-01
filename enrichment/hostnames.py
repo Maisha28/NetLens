@@ -66,6 +66,12 @@ FRIENDLY_SITES: Dict[str, str] = {
     "chatgpt.com": "ChatGPT",
     "anthropic.com": "Anthropic",
     "claude.ai": "Claude",
+    "chess.com": "Chess.com",
+    "chesscdn.com": "Chess.com",
+    "lichess.org": "Lichess",
+    "twitch.tv": "Twitch",
+    "steampowered.com": "Steam",
+    "roblox.com": "Roblox",
 }
 
 # Second-level labels that mean the registrable domain has three parts

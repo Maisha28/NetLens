@@ -32,6 +32,7 @@ from baseline.baseline import BaselineTracker, IntervalStats
 from crypto.ledger import Ledger, load_or_create_key
 from decoder.decoder import decode
 from decoder.explain import explain_frame
+from detection.explain_alert import explain_alert, explain_finding
 from detection.rules import Alert, ArpWatcher, check_bandwidth_hog, check_port_scan
 from enrichment.enrichment import resolve_org
 from enrichment.hostnames import HostnameMap
@@ -172,6 +173,10 @@ class Engine:
         self.hosts: Dict[str, HostState] = {}
         self.interval: Dict[str, IntervalStats] = {}
         self.window_bytes_total = 0
+        # Per-window context for explaining an alert: who each local host talked
+        # to (site or organisation -> bytes) and how many bytes went out / came in.
+        self.window_dests: Dict[str, Counter] = defaultdict(Counter)
+        self.window_dir: Dict[str, List[int]] = defaultdict(lambda: [0, 0])
         self.window_start = time.time()
         self._window_end: Optional[float] = None
         self.packet_ring: Deque[dict] = deque(maxlen=PACKET_RING)
@@ -435,6 +440,7 @@ class Engine:
                 ),
                 host=conv.initiator[0],
                 ts=record.timestamp,
+                extra={"hostname": self.hostnames.hostname(server[0]) or ""},
             )
 
     def _track_hosts(self, record: PacketRecord) -> None:
@@ -462,6 +468,8 @@ class Engine:
                 site = self.hostnames.site(other)
                 if site:
                     host.sites[site] += record.length
+                self.window_dests[ip][site or resolve_org(other)] += record.length
+                self.window_dir[ip][0 if ip == record.src_ip else 1] += record.length
 
             stats = self.interval.setdefault(ip, IntervalStats())
             stats.byte_count += record.length
@@ -543,7 +551,7 @@ class Engine:
                         )
                     break
 
-    def _finding(self, key: tuple, severity: str, title: str, detail: str, host: str, ts: float) -> None:
+    def _finding(self, key: tuple, severity: str, title: str, detail: str, host: str, ts: float, extra: Optional[dict] = None) -> None:
         existing = self.findings.get(key)
         if existing:
             existing["count"] += 1
@@ -551,7 +559,7 @@ class Engine:
             return
         self.findings[key] = {
             "id": len(self.findings) + 1, "severity": severity, "title": title, "detail": detail,
-            "host": host, "count": 1, "first": ts, "last": ts,
+            "host": host, "count": 1, "first": ts, "last": ts, **(extra or {}),
         }
 
     def _check_arp(self, record: PacketRecord) -> None:
@@ -615,11 +623,16 @@ class Engine:
                     "multiplier_threshold": alert.threshold_multiplier,
                     "multiplier_observed": round(alert.observed_value / alert.baseline_value, 2),
                     "share_of_window_total_pct": round(share, 1), "window_seconds": window,
+                    "destinations": self.window_dests[alert.host].most_common(5),
+                    "bytes_up": self.window_dir[alert.host][0], "bytes_down": self.window_dir[alert.host][1],
                 }
             fired += hogs
-            fired += check_port_scan(
+            scans = check_port_scan(
                 stats, self.tracker, min_ports=p.scan_min_ports, multiplier=p.scan_multiplier, window_seconds=window
             )
+            for alert in scans:
+                alert.evidence["targets_local"] = sum(1 for ip in stats[alert.host].distinct_dst_ips if is_local(ip))
+            fired += scans
 
             for alert in fired:
                 alert.timestamp = now
@@ -654,6 +667,8 @@ class Engine:
             )
             self.interval = {}
             self.window_bytes_total = 0
+            self.window_dests.clear()
+            self.window_dir.clear()
             self.window_start = now
             if not self.lite:
                 store_flows(self.flows, self.conn)
@@ -827,11 +842,16 @@ class Engine:
                 ],
                 "dns_top": self.dns_names.most_common(6),
                 "hosts": hosts, "conversations": conv_rows,
-                "alerts": list(reversed(self.alerts[-60:])),
+                "alerts": [
+                    {**a, "explain": explain_alert(a, self.params.to_dict())} for a in reversed(self.alerts[-60:])
+                ],
                 "tls": tls[:60], "ja3": [
                     {**g, "clients": sorted(g["clients"]), "snis": g["snis"].most_common(4)} for g in ja3[:12]
                 ],
-                "findings": sorted(self.findings.values(), key=lambda f: ({"critical": 0, "high": 1, "medium": 2}.get(f["severity"], 3), -f["last"])),
+                "findings": [
+                    {**f, "explain": explain_finding(f)}
+                    for f in sorted(self.findings.values(), key=lambda f: ({"critical": 0, "high": 1, "medium": 2}.get(f["severity"], 3), -f["last"]))
+                ],
                 "beacons": beacons,
                 "arp_table": self.arp.table(),
                 "ledger": {"count": self.ledger.count, "head": self.ledger.head},

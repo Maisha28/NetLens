@@ -26,6 +26,15 @@ const App = {
       const on = document.body.classList.toggle("no-guide") === false;
       $("#guideSwitch").classList.toggle("on", on); store.set("guide", on);
     };
+    const studentOn = store.get("student", false);
+    document.body.classList.toggle("student", studentOn);
+    $("#studentSwitch").classList.toggle("on", studentOn);
+    $("#studentSwitch").onclick = () => {
+      const on = document.body.classList.toggle("student");
+      $("#studentSwitch").classList.toggle("on", on); store.set("student", on);
+      if (on) { document.body.classList.remove("no-guide"); $("#guideSwitch").classList.add("on"); store.set("guide", true); }
+      this.render();
+    };
     $("#themeBtn").onclick = () => { Theme.toggle(); this.render(); };
     $("#btnPause").onclick = async () => {
       if (!S) return;

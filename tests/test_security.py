@@ -49,7 +49,8 @@ def test_legacy_tls_cleartext_and_weak_cipher_stack_up_to_an_f():
 
 def test_c_grade_handshake_only_costs_the_smaller_amount():
     d = device(tls_rows=[tls_row("C", "TLS 1.2")])
-    assert [x["key"] for x in d["deductions"]] == ["weak_tls_ciphers"] and d["score"] == 85 and d["grade"] == "B"
+    # Offering an old cipher (iOS does, for compatibility) is a minor note, not a failing grade.
+    assert [x["key"] for x in d["deductions"]] == ["weak_tls_ciphers"] and d["score"] == 95 and d["grade"] == "A"
 
 
 def test_extra_cleartext_protocols_are_capped():
@@ -60,7 +61,10 @@ def test_extra_cleartext_protocols_are_capped():
 
 def test_behaviour_alerts_are_attributed_to_the_right_device():
     scan = {"rule": "port_scan", "host": "10.0.0.5", "evidence": {"distinct_ports": 90}}
-    hogs = [{"rule": "bandwidth_hog", "host": "10.0.0.5", "evidence": {}}] * 3
+    # three heavy-use alerts that each carry a red flag: nearly all upload, to a destination nobody recognises
+    flagged = {"bytes": 1_600_000, "bytes_up": 1_500_000, "bytes_down": 100_000, "destinations": [["Unknown", 1_500_000]],
+               "window_seconds": 4.0, "baseline_bytes": 30_000.0, "multiplier_observed": 50.0, "multiplier_threshold": 3.0}
+    hogs = [{"rule": "bandwidth_hog", "host": "10.0.0.5", "evidence": flagged}] * 3
     arp = {"rule": "arp_spoof", "host": "10.0.0.1", "evidence": {"ip": "10.0.0.1", "new_mac": "AA:BB:CC:00:00:05", "old_mac": "x"}}
     d = device(alerts=[scan, arp, *hogs])
     keys = {x["key"]: x["points"] for x in d["deductions"]}
@@ -69,6 +73,30 @@ def test_behaviour_alerts_are_attributed_to_the_right_device():
     assert [x["key"] for x in victim["deductions"]] == ["arp_victim"] and victim["score"] == 90
     bystander = device(ip="10.0.0.9", mac="99:99:99:99:99:99", alerts=[scan, arp])
     assert bystander["deductions"] == []
+
+
+def test_ordinary_heavy_use_does_not_cost_points_but_is_noted():
+    game = {"bytes": 1_700_000, "bytes_up": 50_000, "bytes_down": 1_650_000, "destinations": [["Chess.com", 1_600_000]],
+            "window_seconds": 4.0, "baseline_bytes": 50_000.0, "multiplier_observed": 34.0, "multiplier_threshold": 3.0}
+    alerts = [{"rule": "bandwidth_hog", "host": "10.0.0.5", "evidence": game}] * 4
+    d = device(alerts=alerts)
+    assert d["deductions"] == [] and d["score"] == 100
+    assert any("4 heavy-use burst" in g for g in d["good"])
+
+
+def test_brief_http_request_costs_less_than_a_sustained_leak():
+    brief = device(findings=[{"title": "Unencrypted HTTP traffic", "host": "h", "count": 4}])
+    assert [x["key"] for x in brief["deductions"]] == ["cleartext_brief"] and brief["score"] == 90
+    sustained = device(findings=[{"title": "Unencrypted HTTP traffic", "host": "h", "count": 400}])
+    assert [x["key"] for x in sustained["deductions"]] == ["cleartext"] and sustained["score"] == 80
+    routine = device(findings=[{"title": "Unencrypted HTTP traffic", "host": "h", "count": 4, "hostname": "captive.apple.com"},
+                               {"title": "Unencrypted HTTP traffic", "host": "h", "count": 2, "hostname": "ocsp2.apple.com"}])
+    assert routine["deductions"] == [] and any("routine plain-HTTP" in g for g in routine["good"])
+    mixed = device(findings=[{"title": "Unencrypted HTTP traffic", "host": "h", "count": 4, "hostname": "captive.apple.com"},
+                             {"title": "Unencrypted HTTP traffic", "host": "h", "count": 400, "hostname": "evil.example"}])
+    assert [x["key"] for x in mixed["deductions"]] == ["cleartext"]  # a routine check never hides a real leak
+    ftp = device(findings=[{"title": "Unencrypted FTP traffic", "host": "h", "count": 2}])
+    assert [x["key"] for x in ftp["deductions"]] == ["cleartext"]  # credentials-bearing protocols are never "brief"
 
 
 def test_score_never_goes_below_zero():
@@ -124,7 +152,7 @@ def test_engine_grades_a_mixed_network_sensibly(engine):
     assert by_ip[GATEWAY.ip]["assessed"] is False                       # the monitoring laptop
     assert by_ip[PHONE.ip]["grade"] == "A"                              # modern TLS, no incidents
     assert by_ip[BULB.ip]["grade"] == "F"                               # legacy TLS + RC4 + cleartext HTTP
-    assert {x["key"] for x in by_ip[BULB.ip]["deductions"]} >= {"weak_tls_client", "cleartext"}
+    assert {x["key"] for x in by_ip[BULB.ip]["deductions"]} >= {"weak_tls_client", "cleartext_brief"}
     assert by_ip[LAPTOP2.ip]["grade"] in ("D", "F")                     # scanned ports and impersonated the gateway
     assert {x["key"] for x in by_ip[LAPTOP2.ip]["deductions"]} >= {"port_scan", "arp_spoof"}
     assert rep["overall"]["weakest"]["ip"] == BULB.ip and rep["overall"]["grade"] in ("C", "D", "F")
